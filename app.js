@@ -31,9 +31,11 @@ function openQuickClient(id){
  const c=db.clients.find(c=>String(c.id)===String(id));
  if(!c)return;
  const ps=activeFor(c.id),t=totalsFor(c.id),dialog=$('lookupDialog');
+ const history=clientTimeline(clientPackages(c.id),clientVisits(c.id));
  $('lookupDialogTitle').textContent=c.name;
- $('lookupDialogDetails').innerHTML=`<div class="muted">${esc(c.phone)}${c.archived_at?' · Arquivado':''}</div><div class="credits"><div class="credit"><div class="muted">Cortes restantes</div><strong>${t.cuts}</strong></div><div class="credit"><div class="muted">Barbas restantes</div><strong>${t.beards}</strong></div></div>${ps.length?`<h3>Pacotes ativos</h3>${ps.map(p=>`<div class="item"><b>${esc(p.name)}</b><div class="muted">${p.remaining_cuts} cortes · ${p.remaining_beards} barbas</div></div>`).join('')}`:'<p class="muted">Sem créditos ativos</p>'}`;
+ $('lookupDialogDetails').innerHTML=`<div class="muted">${esc(c.phone)}${c.archived_at?' · Arquivado':''}</div><div class="credits"><div class="credit"><div class="muted">Cortes restantes</div><strong>${t.cuts}</strong></div><div class="credit"><div class="muted">Barbas restantes</div><strong>${t.beards}</strong></div></div>${ps.length?`<h3>Pacotes ativos</h3>${ps.map(p=>`<div class="item"><b>${esc(p.name)}</b><div class="muted">${p.remaining_cuts} cortes · ${p.remaining_beards} barbas</div></div>`).join('')}`:'<p class="muted">Sem créditos ativos</p>'}<h3 class="lookup-history-heading">Histórico do cliente</h3><div class="lookup-history">${history}</div>`;
  if(!dialog.open)dialog.showModal();
+ $('lookupDialogDetails').scrollTop=0;
 }
 function handleQuickLookupClick(e){
  const b=e.target.closest('button[data-lookup-id]');
