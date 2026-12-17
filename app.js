@@ -21,23 +21,31 @@ function render(){renderExtras();renderV9();const active=db.packages.filter(p=>p
  const t=types[$('packageType').value];show('customFields',$('packageType').value==='Personalizado');$('packageDetail').textContent=t?`${t[0]} cortes + ${t[1]} barbas · ${money(t[2])}`:'Defina as condições exclusivas deste cliente.';
  renderQuickLookup();
 }
-// V15: resultados somente ao pesquisar; detalhes acessíveis somente ao expandir.
+// V16: nomes como botões; detalhes em janela independente da lista de rolagem.
 function renderQuickLookup(){
- const list=$('lookupList'),openId=list.querySelector('details[open]')?.dataset.lookupId;
- const q=normalize($('lookupSearch').value.trim());
+ const list=$('lookupList'),q=normalize($('lookupSearch').value.trim());
  if(!q){list.innerHTML='';return;}
- list.innerHTML=db.clients.filter(c=>normalize(c.name+' '+c.phone).includes(q)).map(c=>{
-  const ps=activeFor(c.id),t=totalsFor(c.id);
-  return `<details class="lookup-client" name="lookup-client" data-lookup-id="${esc(c.id)}"${openId===c.id?' open':''}><summary>${esc(c.name)}</summary><div class="lookup-details"><div class="muted">${esc(c.phone)}${c.archived_at?' · Arquivado':''}</div>${ps.length?`<div class="credits"><div class="credit"><div class="muted">Cortes restantes</div><strong>${t.cuts}</strong></div><div class="credit"><div class="muted">Barbas restantes</div><strong>${t.beards}</strong></div></div>${ps.map(p=>`<div class="muted">${esc(p.name)}: ${p.remaining_cuts} cortes · ${p.remaining_beards} barbas</div>`).join('')}`:'<p class="muted">Sem créditos ativos</p>'}</div></details>`;
- }).join('')||'<p class="muted">Nenhum cliente encontrado.</p>';
+ list.innerHTML=db.clients.filter(c=>normalize(c.name+' '+c.phone).includes(q)).map(c=>`<button type="button" class="lookup-client" data-lookup-id="${esc(c.id)}" aria-haspopup="dialog"><span>${esc(c.name)}</span><span class="lookup-arrow" aria-hidden="true">›</span></button>`).join('')||'<p class="muted">Nenhum cliente encontrado.</p>';
+}
+function openQuickClient(id){
+ const c=db.clients.find(c=>String(c.id)===String(id));
+ if(!c)return;
+ const ps=activeFor(c.id),t=totalsFor(c.id),dialog=$('lookupDialog');
+ $('lookupDialogTitle').textContent=c.name;
+ $('lookupDialogDetails').innerHTML=`<div class="muted">${esc(c.phone)}${c.archived_at?' · Arquivado':''}</div><div class="credits"><div class="credit"><div class="muted">Cortes restantes</div><strong>${t.cuts}</strong></div><div class="credit"><div class="muted">Barbas restantes</div><strong>${t.beards}</strong></div></div>${ps.length?`<h3>Pacotes ativos</h3>${ps.map(p=>`<div class="item"><b>${esc(p.name)}</b><div class="muted">${p.remaining_cuts} cortes · ${p.remaining_beards} barbas</div></div>`).join('')}`:'<p class="muted">Sem créditos ativos</p>'}`;
+ if(!dialog.open)dialog.showModal();
+}
+function handleQuickLookupClick(e){
+ const b=e.target.closest('button[data-lookup-id]');
+ if(b)openQuickClient(b.dataset.lookupId);
 }
 async function load(){const [c,p,v]=await Promise.all([sb.from('clients').select('*').order('name').limit(1000),sb.from('packages').select('*').order('created_at',{ascending:false}).limit(1000),sb.from('visits').select('*').order('created_at',{ascending:false}).limit(5000)]);for(const x of [c,p,v])if(x.error)throw x.error;db={clients:c.data,packages:p.data,visits:v.data};render()}
 async function run(fn){if(busy)return;busy=true;$('busy').textContent='Salvando...';try{await fn();await load()}catch(e){msg(e.message||'Falha na operação',true)}finally{busy=false;$('busy').textContent=''}}
-async function start(){if(!valid){show('setup',true);return}sb=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true}});sb.auth.onAuthStateChange((_event,session)=>{show('login',!session);show('app',!!session);show('logout',!!session);if(session)setTimeout(()=>load().catch(e=>msg(e.message,true)),0)});const {data}=await sb.auth.getSession();show('login',!data.session);show('app',!!data.session);show('logout',!!data.session);if(data.session)await load().catch(e=>msg(e.message,true))}
+async function start(){if(!valid){show('setup',true);return}sb=createClient(cfg.supabaseUrl,cfg.supabaseAnonKey,{auth:{persistSession:true,autoRefreshToken:true}});sb.auth.onAuthStateChange((_event,session)=>{show('login',!session);show('app',!!session);show('logout',!!session);if(!session){if($('lookupDialog').open)$('lookupDialog').close();$('lookupDialogDetails').innerHTML='';$('lookupSearch').value='';renderQuickLookup();}if(session)setTimeout(()=>load().catch(e=>msg(e.message,true)),0)});const {data}=await sb.auth.getSession();show('login',!data.session);show('app',!!data.session);show('logout',!!data.session);if(data.session)await load().catch(e=>msg(e.message,true))}
 $('signIn').onclick=async()=>{const {error}=await sb.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});$('loginMsg').textContent=error?'Não foi possível entrar. Confira e-mail e senha.':''};
 $('logout').onclick=()=>sb.auth.signOut();
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));['dashboard','attendance','clients','packages','history','backup'].forEach(x=>show(x,x===b.dataset.tab))});
-$('lookupSearch').oninput=()=>{$('lookupList').innerHTML='';renderQuickLookup()};$('attClient').onchange=render;$('clientSearch').oninput=render;$('packageType').onchange=render;
+$('lookupSearch').oninput=renderQuickLookup;$('lookupList').addEventListener('click',handleQuickLookupClick);$('lookupDialog').addEventListener('close',()=>{$('lookupDialogTitle').textContent='';$('lookupDialogDetails').innerHTML=''});$('attClient').onchange=render;$('clientSearch').oninput=render;$('packageType').onchange=render;
 $('cut').onclick=()=>{service='Corte';$('selectedService').textContent='Selecionado: Corte'};
 $('beard').onclick=()=>{service='Barba';$('selectedService').textContent='Selecionado: Barba'};
 $('addClient').onclick=()=>run(async()=>{const name=$('clientName').value.trim(),phone=$('clientPhone').value.trim();if(name.length<2)throw Error('Informe o nome do cliente');if(!phone)throw Error('Informe o telefone');const {error}=await sb.from('clients').insert({name,phone});if(error)throw error;$('clientName').value='';$('clientPhone').value='';msg('Cliente cadastrado com sucesso')});
